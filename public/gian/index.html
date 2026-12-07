@@ -167,7 +167,8 @@ details summary{cursor:pointer;font-weight:700;min-height:28px}
   </div>
   <div class="bar">
     <button class="btn main" id="dl">hwpx 내려받기</button>
-    <button class="btn" id="copy">본문 복사 (에듀파인용)</button>
+    <button class="btn" id="copy">기안 내용만 복사</button>
+    <button class="btn" id="copyPlan" hidden>계획서 본문 복사</button>
     <span class="sp"></span>
   </div>
   <article class="sheet" id="sheet" aria-label="기안문 미리보기"></article>
@@ -203,7 +204,7 @@ kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:.9em}
     <li><h3>클로드로 작성</h3><p>10~30초 뒤 왼쪽에 본문, 오른쪽에 기안문 미리보기가 나와요. 날짜 뒤 요일은 자동으로 맞춰져요.</p></li>
     <li><h3>고치기</h3><p>왼쪽 본문을 직접 고치거나, <b>클로드에게 수정 요청</b>에 "예산 세부 내역 추가"처럼 적고 <b>수정 요청</b>을 누르세요.</p></li>
     <li><h3>붙임 계획서 만들기</h3><p>기안문이 마음에 들면 <b>붙임 계획서 작성</b>을 누르세요. 기안 내용을 바탕으로 목적, 방침, 세부 운영 계획, 일정표, 예산표, 기대 효과를 써 줘요. 예산 합계는 자동으로 다시 계산되고, 기안문 붙임 목록에도 계획서가 추가돼요. 위쪽 탭으로 기안문과 계획서를 오가며 각각 고치고 내려받으세요.</p></li>
-    <li><h3>에듀파인에 옮기기</h3><p><b>본문 복사</b>를 누르고 에듀파인 기안 본문에 붙여 넣으세요. 번호와 "끝."까지 붙어 있어요. 제목은 에듀파인 제목란에 따로 넣으세요.</p></li>
+    <li><h3>에듀파인에 옮기기</h3><p><b>기안 내용만 복사</b>를 누르고 에듀파인 기안 본문에 붙여 넣으세요. 번호와 "끝."까지 붙어 있어요. 제목은 에듀파인 제목란에 따로 넣으세요.</p></li>
     <li><h3>한글 파일로 받기</h3><p><b>hwpx 내려받기</b>를 누르세요. 웹 주소 버전은 <b>.hwpx</b>로 바로 저장되고, 클로드 버전은 <b>제목.hwpx.zip</b>으로 저장되니 끝의 <b>.zip</b>만 지우면 한글에서 열려요(압축 풀기 ✕).</p></li>
   </ol>
   <div class="cols">
@@ -655,6 +656,7 @@ function setTab(t){
     ? '<b>#</b>은 장 제목(Ⅰ Ⅱ 박스), <b>❍</b>·<b>-</b>·<b>※</b>로 시작하면 번호 없이, 붙임:은 끝의 붙임 목록, <b>|</b>로 나눈 줄은 표(첫 줄이 머리, <b>^</b>는 위 칸과 병합)예요. 항목 번호는 자동, 하위 항목은 공백 2칸, <b>-</b>나 <b>※</b>로 시작하면 번호 없이, <b>**굵게**</b>·<b>__밑줄__</b>.'
     : '번호는 자동으로 붙어요. 하위 항목은 줄 앞에 공백 2칸, <b>※</b>로 시작하면 번호 없는 부연, <b>붙임:</b>은 붙임 목록이에요. "교육명: …" 같은 항목명은 간격이 자동으로 맞춰져요.';
   $('dl').textContent = t === 'plan' ? '계획서 hwpx 내려받기' : '기안문 hwpx 내려받기';
+  $('copyPlan').hidden = t !== 'plan';
   render();
 }
 $('tabG').addEventListener('click', () => setTab('gian'));
@@ -772,11 +774,23 @@ $('rules').addEventListener('click', () => {
   const el = active === 'plan' ? ped : ed, n = applyRules(el); render();
   msg(n ? `${n}줄을 공문 규칙(날짜·시간·금액 표기)에 맞게 고쳤어요.` : '고칠 곳이 없어요. 날짜·시간·금액 표기가 규칙에 맞아요.');
 });
-$('copy').addEventListener('click', async () => {
+// 복사: 클립보드 API가 막히면 선택-복사 방식으로 한 번 더 시도
+async function copyText(text){
+  try{ await navigator.clipboard.writeText(text); return true; }catch(e){}
   try{
-    if (active === 'plan'){ await navigator.clipboard.writeText(plainPlan()); msg('복사했어요. 표는 칸 사이가 탭으로 구분돼요.'); }
-    else { await navigator.clipboard.writeText(plainGian()); msg(`복사했어요. 에듀파인 제목란에는 "${parse(ed.value).title}"을 넣으세요.`); }
-  }catch(e){ msg('복사가 막혔어요. 왼쪽 본문을 직접 선택해 복사해 주세요.', true); }
+    const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
+    document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok;
+  }catch(e){ return false; }
+}
+// 기안 내용만: 수신·제목·결재란 없이 "1."부터 "끝."까지(붙임 포함)
+$('copy').addEventListener('click', async () => {
+  const ok = await copyText(plainGian());
+  msg(ok ? `기안 내용만 복사했어요. 제목("${parse(ed.value).title}")은 에듀파인 제목란에 따로 넣으세요.` : '복사가 막혔어요. 왼쪽 본문을 직접 선택해 복사해 주세요.', !ok);
+});
+$('copyPlan').addEventListener('click', async () => {
+  const ok = await copyText(plainPlan());
+  msg(ok ? '계획서 본문을 복사했어요. 표는 칸 사이가 탭으로 구분돼요.' : '복사가 막혔어요. 왼쪽 본문을 직접 선택해 복사해 주세요.', !ok);
 });
 
 ed.value = store.get('gian_draft') || SAMPLE;
