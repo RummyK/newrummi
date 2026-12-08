@@ -316,7 +316,8 @@ function alignLabels(texts){
   const pre = texts.map(t => (t.match(BUL) || [''])[0]);
   texts = texts.map((t, i) => t.slice(pre[i].length));
   const ms = texts.map(t => t.match(/^([가-힣](?:[가-힣 ]{0,10}?[가-힣])?)\s*[:：]\s*([\s\S]*)$/));
-  const lens = ms.map(m => m ? m[1].replace(/\s/g, '').length : 0);
+  // "사용 주체"처럼 낱말 사이 띄어쓰기가 있는 항목명은 그대로 둔다(벌려 쓴 "교 육 명"만 다시 맞춤)
+  const lens = ms.map(m => !m ? 0 : /\s/.test(m[1]) && m[1].split(/\s+/).some(w => w.length > 1) ? 0 : m[1].replace(/\s/g, '').length);
   const ok = lens.filter(n => n >= 2 && n <= 5);
   if (ok.length < 2) return texts.map((t, i) => pre[i] + t);
   const max = Math.max(...ok);
@@ -729,7 +730,15 @@ async function ask(prompt, btn, target){
   }finally{ btns.forEach(b => b.disabled = false); btn.textContent = old; }
 }
 const today = () => { const n = new Date(); return `${n.getFullYear()}. ${n.getMonth()+1}. ${n.getDate()}.`; };
-const ctx = () => `오늘 날짜: ${today()}\n기관명: ${set.org}\n문서 종류: ${$('kind').value}\n주제: ${$('topic').value.trim() || '(기안문 참고)'}\n세부 사항:\n${$('facts').value.trim() || '(없음)'}`;
+const KIND_GUIDE = {
+  '예산 집행(품의)': `[품의 기안 형식 - 반드시 이 구성을 따른다]
+- 제목: "2026학년도 ○○ ○○비 지출"처럼 "~ 지출"로 끝낸다. 예) "2026학년도 남목고등학교 축제(송백제) 포토 부스 운영 물품 대여비 지출"
+- 1항: 근거 공문 번호만 쓴다(“관련:” 없이). 예) "남목고등학교-14166(2026. 11. 23.)". 모르면 "○○고등학교-○○○○(2026. ○. ○.)".
+- 2항: "~을(를) 위해 필요한 물품을 다음과 같이 구입(대여)하고자 합니다."처럼 목적 + 집행 방식으로 끝낸다. 그 아래 children을 이 순서·이 항목명(띄어쓰기 그대로)으로 쓴다:
+  "사용 주체: ~", "사용 일자 및 장소: ~", "활동 내용: ~", "지출 내용: 품목 수량, 품목 수량", "소요 금액: 금000,000원(금…원)."
+- 붙임: 견적서(예: "○○ 견적서 1부"). 업체명을 모르면 "○○업체 견적서 1부".`,
+};
+const ctx = () => `${KIND_GUIDE[$('kind').value] ? KIND_GUIDE[$('kind').value] + '\n\n' : ''}오늘 날짜: ${today()}\n기관명: ${set.org}\n문서 종류: ${$('kind').value}\n주제: ${$('topic').value.trim() || '(기안문 참고)'}\n세부 사항:\n${$('facts').value.trim() || '(없음)'}`;
 $('gen').addEventListener('click', () => {
   if (!$('topic').value.trim()){ msg('주제를 먼저 적어 주세요.', true); $('topic').focus(); return; }
   ask(`${RULES}\n\n${ctx()}`, $('gen'), 'gian');
